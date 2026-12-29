@@ -185,8 +185,9 @@ class MainActivity : Activity() {
     private fun laneSnapshot(): IntArray = synchronized(lock) { lanes.copyOf() }
 
     private fun showGame() {
-        activeGame = TrackView()
-        setContentView(activeGame)
+        val game = TrackView()
+        activeGame = game
+        setContentView(game)
     }
 
     inner class TrackView : View(this) {
