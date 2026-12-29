@@ -21,6 +21,7 @@ class MainActivity : Activity() {
     @Volatile private var localId = 0
     private var nextId = 1
     private val lanes = intArrayOf(1, 1, 1, 1)
+    @Volatile private var activeIds: Set<Int> = setOf(0)
     private lateinit var info: TextView
     private var activeGame: TrackView? = null
 
@@ -135,7 +136,9 @@ class MainActivity : Activity() {
 
     private fun broadcastState() {
         val snapshot = synchronized(lock) { lanes.joinToString(",") }
-        val message = "STATE|$snapshot"
+        val ids = (listOf(0) + peers.map { it.id }).toSet()
+        activeIds = ids
+        val message = "STATE|$snapshot|${ids.joinToString(",")}"
         peers.forEach { peer ->
             try { peer.writer.println(message) } catch (_: Exception) {}
         }
@@ -157,12 +160,13 @@ class MainActivity : Activity() {
                 status("Xonaga ulandingiz! O‘yinchilar: ${localId + 1}/4. O‘yinga kiring.")
                 while (true) {
                     val line = reader.readLine() ?: break
-                    val state = line.removePrefix("STATE|")
                     if (line.startsWith("STATE|")) {
-                        val values = state.split(",").mapNotNull { it.toIntOrNull() }
+                        val parts = line.split("|")
+                        val values = parts.getOrNull(1)?.split(",")?.mapNotNull { it.toIntOrNull() } ?: emptyList()
                         if (values.size == 4) synchronized(lock) {
                             for (i in 0..3) lanes[i] = values[i].coerceIn(0, 2)
                         }
+                        activeIds = parts.getOrNull(2)?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet() ?: setOf(0, localId)
                         activeGame?.postInvalidate()
                     }
                 }
@@ -235,7 +239,7 @@ class MainActivity : Activity() {
 
             val current = laneSnapshot()
             for (id in 0..3) {
-                if (id != localId && (id > peers.size && localId == 0)) continue
+                if (!activeIds.contains(id)) continue
                 val playerLane = if (id == localId) lane else current[id]
                 val px = w/2 + (playerLane-1)*w*.23f
                 val py = if (id == localId) h*.82f else h*(.59f + id*.045f)
